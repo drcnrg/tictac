@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=0.6, maximum-scale=0.7, user-scalable=no">
+    <title>NEON STRIKE</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@300;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --neon-cyan: #00f2ff;
+            --neon-pink: #ff00e5;
+            --bg-dark: #08080c;
+            --card-bg: #111118;
+        }
+
+        /* Essential for Single Page, Non-Scrollable feel */
+        body, html {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            overflow: hidden; /* Prevent global scrolling */
+            font-family: 'Rajdhani', sans-serif;
+            background-color: var(--bg-dark);
+            color: #e2e2e2;
+        }
+
+        .app-wrapper {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100%;
+        }
+
+        .main-viewport {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+            overflow-y: auto; /* Allow internal scrolling only if content overflows small screens */
+        }
+
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+
+        /* Neon Aesthetics */
+        .neon-border-cyan { box-shadow: 0 0 15px rgba(0, 242, 255, 0.3); border: 1px solid var(--neon-cyan); }
+        .neon-border-pink { box-shadow: 0 0 15px rgba(255, 0, 229, 0.3); border: 1px solid var(--neon-pink); }
+        .neon-text-cyan { color: var(--neon-cyan); text-shadow: 0 0 10px rgba(0, 242, 255, 0.8); }
+        .neon-text-pink { color: var(--neon-pink); text-shadow: 0 0 10px rgba(255, 0, 229, 0.8); }
+        
+        .glass {
+            background: rgba(17, 17, 24, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Game Grid */
+        .grid-cell {
+            aspect-ratio: 1/1;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+        
+        .grid-cell:active { transform: scale(0.95); }
+
+        /* Chat Scrollbar */
+        #chat-content::-webkit-scrollbar { width: 4px; }
+        #chat-content::-webkit-scrollbar-track { background: transparent; }
+        #chat-content::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+
+        /* Animations */
+        @keyframes pulse-cyan {
+            0%, 100% { box-shadow: 0 0 10px rgba(0, 242, 255, 0.2); }
+            50% { box-shadow: 0 0 20px rgba(0, 242, 255, 0.6); }
+        }
+        .active-turn-cyan { animation: pulse-cyan 1.5s infinite; border-color: var(--neon-cyan); }
+        
+        @keyframes pulse-pink {
+            0%, 100% { box-shadow: 0 0 10px rgba(255, 0, 229, 0.2); }
+            50% { box-shadow: 0 0 20px rgba(255, 0, 229, 0.6); }
+        }
+        .active-turn-pink { animation: pulse-pink 1.5s infinite; border-color: var(--neon-pink); }
+
+        .hidden { display: none !important; }
+
+        /* Footer Style */
+        .mayborg-footer {
+            padding: 0.75rem;
+            text-align: center;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.7rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: #444;
+            border-top: 1px solid rgba(255,255,255,0.05);
+        }
+        .heart-icon { color: var(--neon-pink); }
+    </style>
+</head>
+<body>
+
+<div class="app-wrapper">
+    <main class="main-viewport">
+        
+        <div id="setup-view" class="w-full max-w-md space-y-8 animate-in fade-in duration-700">
+            <div class="text-center">
+                <h1 class="font-orbitron text-5xl font-black italic tracking-tighter neon-text-cyan mb-2">NEON<br>STRIKE</h1>
+                <p class="text-zinc-500 uppercase tracking-[0.3em] text-sm">Real-time Tactical Combat</p>
+            </div>
+
+            <div class="glass p-8 rounded-2xl space-y-6">
+                <div>
+                    <label class="block text-xs uppercase text-zinc-500 mb-2 ml-1">Pilot Name</label>
+                    <input type="text" id="username" placeholder="CALLSIGN..." 
+                        class="w-full bg-black/50 border border-zinc-800 p-4 rounded-xl focus:outline-none focus:neon-border-cyan transition-all font-orbitron text-lg text-white">
+                </div>
+
+                <div class="grid grid-cols-1 gap-4">
+                    <button onclick="createRoom()" class="group relative overflow-hidden bg-cyan-500 py-4 rounded-xl text-black font-black uppercase tracking-widest hover:bg-cyan-400 transition-all">
+                        Generate New Room
+                    </button>
+                    
+                    <div class="relative flex items-center py-2">
+                        <div class="flex-grow border-t border-zinc-800"></div>
+                        <span class="flex-shrink mx-4 text-zinc-600 text-xs">OR JOIN MISSION</span>
+                        <div class="flex-grow border-t border-zinc-800"></div>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <input type="text" id="room-input" maxlength="6" placeholder="CODE" 
+                            class="w-1/2 bg-black/50 border border-zinc-800 p-4 rounded-xl text-center focus:outline-none focus:neon-border-pink font-orbitron text-white">
+                        <button onclick="joinRoom()" class="w-1/2 bg-zinc-800 hover:bg-pink-600 hover:text-white py-4 rounded-xl font-bold uppercase transition-all">
+                            Connect
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="game-view" class="hidden w-full max-w-5xl grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in zoom-in-95 duration-500">
+            <div class="lg:col-span-7 space-y-4">
+                <div class="glass p-4 rounded-xl flex justify-between items-center">
+                    <div>
+                        <span class="text-[10px] uppercase text-zinc-500 block">Sector</span>
+                        <span id="display-code" class="font-orbitron text-xl text-white tracking-widest">000000</span>
+                    </div>
+                    <div id="turn-indicator" class="px-6 py-2 rounded-full border border-zinc-800 font-orbitron text-sm uppercase tracking-widest">
+                        Initializing...
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div id="p1-card" class="glass p-4 rounded-xl border-l-4 border-cyan-500 transition-all">
+                        <div class="flex justify-between items-center">
+                            <span class="text-cyan-400 font-orbitron text-lg" id="p1-name">---</span>
+                            <span class="bg-cyan-500/10 text-cyan-500 px-2 py-1 rounded text-xs font-bold">X</span>
+                        </div>
+                        <div class="text-3xl font-black mt-2" id="p1-score">0</div>
+                    </div>
+                    <div id="p2-card" class="glass p-4 rounded-xl border-l-4 border-pink-500 transition-all">
+                        <div class="flex justify-between items-center">
+                            <span class="text-pink-500 font-orbitron text-lg" id="p2-name">---</span>
+                            <span class="bg-pink-500/10 text-pink-500 px-2 py-1 rounded text-xs font-bold">O</span>
+                        </div>
+                        <div class="text-3xl font-black mt-2" id="p2-score">0</div>
+                    </div>
+                </div>
+
+                <div id="board" class="grid grid-cols-3 gap-3 p-3 glass rounded-2xl relative"></div>
+                
+                <button id="reset-btn" onclick="requestReset()" class="hidden w-full py-4 bg-white text-black font-black rounded-xl hover:scale-[1.02] active:scale-95 transition-all uppercase tracking-[0.2em] font-orbitron">
+                    Re-Engage System
+                </button>
+            </div>
+
+            <div class="lg:col-span-5 flex flex-col h-[400px] lg:h-full">
+                <div class="glass rounded-2xl flex flex-col h-full overflow-hidden">
+                    <div class="p-4 border-b border-zinc-800 bg-zinc-900/50 flex justify-between">
+                        <span class="uppercase font-orbitron text-xs tracking-widest text-zinc-400">Comms Link</span>
+                        <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                    </div>
+                    <div id="chat-content" class="flex-grow p-4 overflow-y-auto space-y-3 font-medium text-sm"></div>
+                    <div class="p-4 bg-zinc-900/50">
+                        <form id="chat-form" class="flex gap-2">
+                            <input type="text" id="chat-input" placeholder="Secure message..." 
+                                class="flex-grow bg-black border border-zinc-800 p-3 rounded-lg focus:outline-none focus:border-zinc-600 text-sm text-white">
+                            <button type="submit" class="bg-zinc-800 px-4 rounded-lg hover:bg-zinc-700 transition-colors">
+                                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"></path></svg>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="mayborg-footer">
+        Created with <span class="heart-icon">❤</span> by MAYBORG
+    </footer>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+    import { getDatabase, ref, set, onValue, update, get, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyCqJ9pqMpjME0NgTe_PnKwigD-oKT1Lzh8",
+        authDomain: "tictactoe-office.firebaseapp.com",
+        databaseURL: "https://tictactoe-office-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "tictactoe-office",
+        storageBucket: "tictactoe-office.firebasestorage.app",
+        messagingSenderId: "147452376605",
+        appId: "1:147452376605:web:23e1cb54974dd3b83778f4"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let myPlayerId = 'user_' + Math.random().toString(36).substr(2, 9);
+    let myName = "";
+    let currentRoom = null;
+    let myRole = null; 
+
+    const boardEl = document.getElementById('board');
+    for (let i = 0; i < 9; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'grid-cell glass rounded-xl flex items-center justify-center text-4xl font-orbitron font-black cursor-pointer';
+        cell.id = `cell-${i}`;
+        cell.onclick = () => handleMove(i);
+        boardEl.appendChild(cell);
+    }
+
+    window.createRoom = async () => {
+        const name = document.getElementById('username').value.trim();
+        if (!name) return alert("Identify yourself, Pilot!");
+        
+        myName = name;
+        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        currentRoom = code;
+        myRole = 'p1';
+
+        const roomData = {
+            config: { code, status: 'waiting', turn: 'p1', winner: '' },
+            players: {
+                p1: { id: myPlayerId, name: myName, wins: 0, symbol: 'X' },
+                p2: { id: '', name: 'Waiting...', wins: 0, symbol: 'O' }
+            },
+            board: Array(9).fill(""),
+            lastUpdate: serverTimestamp()
+        };
+
+        await set(ref(db, `rooms/${code}`), roomData);
+        initGameView(code);
+        addSystemMessage("Mission created. Awaiting reinforcements...");
+    };
+
+    window.joinRoom = async () => {
+        const name = document.getElementById('username').value.trim();
+        const code = document.getElementById('room-input').value.trim();
+        if (!name || !code) return alert("Need name and room code!");
+
+        const roomRef = ref(db, `rooms/${code}`);
+        const snapshot = await get(roomRef);
+
+        if (snapshot.exists()) {
+            const data = snapshot.val();
+            if (data.players.p2.id && data.players.p2.id !== myPlayerId) {
+                alert("Sector full!");
+                return;
+            }
+
+            myName = name;
+            currentRoom = code;
+            myRole = 'p2';
+
+            await update(ref(db, `rooms/${code}/players/p2`), { id: myPlayerId, name: myName });
+            await update(ref(db, `rooms/${code}/config`), { status: 'playing' });
+            
+            initGameView(code);
+            addSystemMessage(`${myName} joined the frequency.`);
+        } else {
+            alert("Sector not found!");
+        }
+    };
+
+    function initGameView(code) {
+        document.getElementById('setup-view').classList.add('hidden');
+        document.getElementById('game-view').classList.remove('hidden');
+        document.getElementById('game-view').classList.add('flex'); // Ensure flex behavior
+        document.getElementById('display-code').innerText = code;
+        startListeners(code);
+    }
+
+    function startListeners(code) {
+        onValue(ref(db, `rooms/${code}`), (snapshot) => {
+            const data = snapshot.val();
+            if (!data) return;
+            updateUI(data);
+        });
+
+        onValue(ref(db, `rooms/${code}/chat`), (snapshot) => {
+            renderChat(snapshot.val());
+        });
+    }
+
+    function updateUI(data) {
+        const { config, players, board } = data;
+        document.getElementById('p1-name').innerText = players.p1.name;
+        document.getElementById('p1-score').innerText = players.p1.wins;
+        document.getElementById('p2-name').innerText = players.p2.name;
+        document.getElementById('p2-score').innerText = players.p2.wins;
+
+        board.forEach((val, i) => {
+            const el = document.getElementById(`cell-${i}`);
+            el.innerText = val;
+            if (val === 'X') el.className = 'grid-cell glass rounded-xl flex items-center justify-center text-4xl font-orbitron font-black neon-text-cyan';
+            else if (val === 'O') el.className = 'grid-cell glass rounded-xl flex items-center justify-center text-4xl font-orbitron font-black neon-text-pink';
+            else el.className = 'grid-cell glass rounded-xl flex items-center justify-center text-4xl font-orbitron font-black text-zinc-800';
+        });
+
+        const statusEl = document.getElementById('turn-indicator');
+        const p1Card = document.getElementById('p1-card');
+        const p2Card = document.getElementById('p2-card');
+
+        p1Card.className = "glass p-4 rounded-xl border-l-4 border-cyan-500 transition-all";
+        p2Card.className = "glass p-4 rounded-xl border-l-4 border-pink-500 transition-all";
+
+        if (config.status === 'playing') {
+            const isMyTurn = config.turn === myRole;
+            statusEl.innerText = isMyTurn ? "YOUR STRIKE" : "ENEMY STRIKE";
+            statusEl.className = isMyTurn ? "px-6 py-2 rounded-full border border-green-500 text-green-500 font-orbitron text-sm uppercase" : "px-6 py-2 rounded-full border border-zinc-700 text-zinc-500 font-orbitron text-sm uppercase";
+            if (config.turn === 'p1') p1Card.classList.add('active-turn-cyan');
+            else p2Card.classList.add('active-turn-pink');
+            document.getElementById('reset-btn').classList.add('hidden');
+        } 
+        else if (config.status === 'won') {
+            const winnerName = players[config.winner].name;
+            statusEl.innerText = `${winnerName} VICTORIOUS`;
+            statusEl.className = "px-6 py-2 rounded-full bg-white text-black font-orbitron text-sm font-black";
+            document.getElementById('reset-btn').classList.remove('hidden');
+            if (config.winner === myRole) triggerWinEffects();
+        }
+        else if (config.status === 'draw') {
+            statusEl.innerText = "STALEMATE";
+            document.getElementById('reset-btn').classList.remove('hidden');
+        }
+    }
+
+    async function handleMove(index) {
+        const roomRef = ref(db, `rooms/${currentRoom}`);
+        const snap = await get(roomRef);
+        const data = snap.val();
+        if (data.config.status !== 'playing' || data.config.turn !== myRole || data.board[index] !== "") return;
+        const updatedBoard = [...data.board];
+        updatedBoard[index] = data.players[myRole].symbol;
+        const winStatus = calculateWinner(updatedBoard);
+        let updates = {};
+        updates[`/board`] = updatedBoard;
+        if (winStatus) {
+            if (winStatus === 'draw') { updates[`/config/status`] = 'draw'; } 
+            else {
+                updates[`/config/status`] = 'won';
+                updates[`/config/winner`] = myRole;
+                updates[`/players/${myRole}/wins`] = data.players[myRole].wins + 1;
+            }
+        } else { updates[`/config/turn`] = (myRole === 'p1') ? 'p2' : 'p1'; }
+        update(roomRef, updates);
+    }
+
+    function calculateWinner(squares) {
+        const lines = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+        for (let i = 0; i < lines.length; i++) {
+            const [a, b, c] = lines[i];
+            if (squares[a] && squares[a] === squares[b] && squares[a] === squares[c]) return true;
+        }
+        if (!squares.includes("")) return 'draw';
+        return null;
+    }
+
+    window.requestReset = () => {
+        update(ref(db, `rooms/${currentRoom}/config`), { status: 'playing', turn: 'p1', winner: '' });
+        update(ref(db, `rooms/${currentRoom}`), { board: Array(9).fill("") });
+    };
+
+    const chatForm = document.getElementById('chat-form');
+    chatForm.onsubmit = (e) => {
+        e.preventDefault();
+        const msg = document.getElementById('chat-input').value.trim();
+        if (!msg) return;
+        push(ref(db, `rooms/${currentRoom}/chat`), {
+            sender: myName,
+            role: myRole,
+            text: msg,
+            time: serverTimestamp()
+        });
+        document.getElementById('chat-input').value = "";
+    };
+
+    function renderChat(messages) {
+        const container = document.getElementById('chat-content');
+        container.innerHTML = "";
+        if (!messages) return;
+        Object.values(messages).forEach(m => {
+            const div = document.createElement('div');
+            const colorClass = m.role === 'p1' ? 'text-cyan-400' : (m.role === 'system' ? 'text-zinc-500 italic' : 'text-pink-500');
+            div.innerHTML = `<span class="${colorClass} font-bold">${m.sender}:</span> <span class="text-zinc-300">${m.text}</span>`;
+            container.appendChild(div);
+        });
+        container.scrollTop = container.scrollHeight;
+    }
+
+    function addSystemMessage(text) {
+        if(!currentRoom) return;
+        push(ref(db, `rooms/${currentRoom}/chat`), {
+            sender: 'SYSTEM',
+            role: 'system',
+            text: text,
+            time: serverTimestamp()
+        });
+    }
+
+    function triggerWinEffects() {
+        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 }, colors: ['#00f2ff', '#ff00e5', '#ffffff'] });
+    }
+</script>
+</body>
+</html>
